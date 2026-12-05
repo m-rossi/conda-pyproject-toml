@@ -100,9 +100,9 @@ def test_cli(
             with pytest.warns((RepodataWarning, SolverWarning)):
                 conda_cli(*conda_args)
         assert prefix.exists()
-        assert package_is_installed(prefix, 'python')
-        assert package_is_installed(prefix, 'numpy')
-        assert package_is_installed(prefix, 'requests')
+        assert package_is_installed(prefix, 'python>=3.10')
+        assert package_is_installed(prefix, 'numpy>=1.26')
+        assert package_is_installed(prefix, 'requests==2.31.0')
         assert package_is_installed(prefix, 'pytest')
         assert package_is_installed(prefix, 'setuptools-scm')
         # uncomment once V3 repodata support for extras is stable
@@ -116,6 +116,6 @@ def test_cli(
         else:
             assert not package_is_installed(prefix, 'pywin32')
         if sys.platform == 'darwin':
-            assert package_is_installed(prefix, 'mlx')
+            assert package_is_installed(prefix, 'mlx>=0.32')
         else:
-            assert not package_is_installed(prefix, 'mlx')
+            assert not package_is_installed(prefix, 'mlx>=0.32')

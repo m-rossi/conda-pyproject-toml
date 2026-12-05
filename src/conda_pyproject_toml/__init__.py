@@ -53,6 +53,8 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
         """
         requirement = Requirement(requirement_string)
         brackets = []
+        if str(requirement.specifier) != '':
+            brackets.append(f'version{requirement.specifier}')
         if requirement.marker:
             if len(requirement.marker._markers) != 1 and len(requirement.marker._markers[0]) != 3:
                 raise NotImplementedError
