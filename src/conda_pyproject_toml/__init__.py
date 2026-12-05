@@ -40,7 +40,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
 
         Parameters
         ----------
-        requirement : str
+        requirement_string : str
             The requirement string to parse.
 
         solver : str
