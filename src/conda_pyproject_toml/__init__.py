@@ -12,6 +12,7 @@ from grayskull.base.track_packages import solve_pkg_name
 from grayskull.strategy.py_toml import get_all_toml_info
 from grayskull.strategy.pypi import PYPI_CONFIG
 from packaging.requirements import Requirement
+from packaging.markers import Marker, MarkerList
 
 from .exceptions import RepodataWarning, SolverWarning
 
@@ -35,6 +36,49 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             raise FileNotFoundError
         return Path(self.filename).name == 'pyproject.toml'
 
+    def parse_markers(self, requirement: Requirement, solver: str) -> str | None:
+        """Parse environment markers and return the parsed marker as a string.
+
+        Parameters
+        ----------
+        requirement : Requirement
+            The requirement containing environment markers to parse.
+
+        solver : str
+            The solver being used.
+
+        Returns
+        -------
+        str
+            The parsed marker as a string, or None if the marker does not apply.
+        """
+        markers = requirement.marker._markers
+        if not (len(markers) == 1 and len(markers[0]) == 3):
+            raise NotImplementedError(
+                'Markers with more than one condition are not yet supported.'
+            )
+        lhs, op, rhs = markers[0]
+        match lhs.value:
+            case 'sys_platform':
+                if Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
+                    return ''
+                else:
+                    return None
+
+            case 'python_version':
+                if solver != 'rattler':
+                    warnings.warn(
+                        'Environment marker regarding Python version for requirement '
+                        f'"{requirement}" found. These markers are not yet supported '
+                        'in all solvers, so this requirement may be installed although not '
+                        'required. See https://github.com/conda/conda/issues/16073 for '
+                        'progress of this feature.',
+                        category=SolverWarning,
+                    )
+                return f'python{op.value}{rhs.value}'
+            case _:
+                raise NotImplementedError(f'Unsupported environment marker: {lhs.value}')
+
     def parse_requirement(self, requirement_string: str, solver: str) -> MatchSpec | None:
         """Parses a requirement string and returns a MatchSpec object if applicable.
 
@@ -54,30 +98,13 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
         requirement = Requirement(requirement_string)
         brackets = []
         if str(requirement.specifier) != '':
-            brackets.append(f'version{requirement.specifier}')
+            brackets.append(f"version='{requirement.specifier}'")
         if requirement.marker:
-            if len(requirement.marker._markers) != 1 and len(requirement.marker._markers[0]) != 3:
-                raise NotImplementedError
-            variable = requirement.marker._markers[0][0]
-            comparison = requirement.marker._markers[0][1]
-            value = requirement.marker._markers[0][2]
-            match variable.value:
-                case 'sys_platform':
-                    if value.value != sys.platform:
-                        return None
-                case 'python_version':
-                    brackets.append(f'when=python{comparison.value}{value.value}')
-                    if solver != 'rattler':
-                        warnings.warn(
-                            'Environment marker regarding Python version for requirement '
-                            f'"{requirement_string}" found. These markers are not yet supported '
-                            'in all solvers, so this requirement may be installed although not '
-                            'required. See https://github.com/conda/conda/issues/16073 for '
-                            'progress of this feature.',
-                            category=SolverWarning,
-                        )
-                case _:
-                    raise ValueError(f'Unsupported environment marker: {variable.value}')
+            markers = self.parse_markers(requirement, solver)
+            if markers is None:
+                return None
+            if len(markers) > 0:
+                brackets.append(f'when=[{markers}]')
         # detect extras like "setuptools-scm[toml]"
         if len(requirement.extras) > 0:
             extras = ','.join([e for e in requirement.extras])
