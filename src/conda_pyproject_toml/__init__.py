@@ -60,7 +60,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                 lhs, op, rhs = marker
                 if isinstance(lhs, Variable):
                     match lhs.value:
-                        case 'sys_platform':
+                        case 'os_name' | 'platform_system' | 'platform_machine' |  'sys_platform':
                             if not Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
                                 parsed_markers.append(False)
                         case 'python_version':
