@@ -10,7 +10,7 @@ from conda.plugins.types import EnvironmentSpecBase
 from grayskull.base.track_packages import solve_pkg_name
 from grayskull.strategy.py_toml import get_all_toml_info
 from grayskull.strategy.pypi import PYPI_CONFIG
-from packaging.markers import Marker
+from packaging.markers import Marker, Variable
 from packaging.requirements import Requirement
 
 from .exceptions import RepodataWarning, SolverWarning
@@ -35,7 +35,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             raise FileNotFoundError
         return Path(self.filename).name == 'pyproject.toml'
 
-    def parse_markers(self, requirement: Requirement, solver: str) -> str | None:
+    def parse_markers(self, requirement: Requirement, solver: str) -> list[str | bool]:
         """Parse environment markers and return the parsed marker as a string.
 
         Parameters
@@ -52,31 +52,37 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             The parsed marker as a string, or None if the marker does not apply.
         """
         markers = requirement.marker._markers
-        if not (len(markers) == 1 and len(markers[0]) == 3):
-            raise NotImplementedError(
-                'Markers with more than one condition are not yet supported.'
-            )
-        lhs, op, rhs = markers[0]
-        match lhs.value:
-            case 'sys_platform':
-                if Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
-                    return ''
+        parsed_markers = []
+        for marker in markers:
+            if isinstance(marker, list):
+                raise NotImplementedError('Nested list in marker not supported')
+            elif isinstance(marker, tuple):
+                lhs, op, rhs = marker
+                if isinstance(lhs, Variable):
+                    match lhs.value:
+                        case 'sys_platform':
+                            if not Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
+                                parsed_markers.append(False)
+                        case 'python_version':
+                            if solver != 'rattler':
+                                warnings.warn(
+                                    'Environment marker regarding Python version for requirement '
+                                    f'"{requirement}" found. These markers are not yet supported '
+                                    'in all solvers, so this requirement may be installed although not '
+                                    'required. See https://github.com/conda/conda/issues/16073 for '
+                                    'progress of this feature.',
+                                    category=SolverWarning,
+                                )
+                            parsed_markers.append(f'python{op.value}{rhs.value}')
+                        case _:
+                            raise NotImplementedError(f'Unsupported environment marker: {lhs.value}')
                 else:
-                    return None
-
-            case 'python_version':
-                if solver != 'rattler':
-                    warnings.warn(
-                        'Environment marker regarding Python version for requirement '
-                        f'"{requirement}" found. These markers are not yet supported '
-                        'in all solvers, so this requirement may be installed although not '
-                        'required. See https://github.com/conda/conda/issues/16073 for '
-                        'progress of this feature.',
-                        category=SolverWarning,
-                    )
-                return f'python{op.value}{rhs.value}'
-            case _:
-                raise NotImplementedError(f'Unsupported environment marker: {lhs.value}')
+                    raise NotImplementedError
+            elif marker == 'or':
+                raise NotImplementedError('Unsupported "or" in marker.')
+            elif marker == 'and':
+                pass
+        return parsed_markers
 
     def parse_requirement(self, requirement_string: str, solver: str) -> MatchSpec | None:
         """Parses a requirement string and returns a MatchSpec object if applicable.
@@ -100,10 +106,10 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             brackets.append(f"version='{requirement.specifier}'")
         if requirement.marker:
             markers = self.parse_markers(requirement, solver)
-            if markers is None:
+            if False in markers:
                 return None
             if len(markers) > 0:
-                brackets.append(f'when=[{markers}]')
+                brackets.append(f'when=[{" ".join(markers)}]')
         # detect extras like "setuptools-scm[toml]"
         if len(requirement.extras) > 0:
             extras = ','.join([e for e in requirement.extras])

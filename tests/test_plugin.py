@@ -22,7 +22,7 @@ dependencies = [
   "requests==2.31.0",
   "scipy ; python_version < '3.14'",
   "pywin32>=312; sys_platform == 'win32'",
-  "mlx>=0.32; sys_platform == 'darwin'",
+  "mlx>=0.32; sys_platform == 'darwin' and python_version >= '3.14'",
   "setuptools-scm[coverage]",
 ]
 
@@ -116,6 +116,9 @@ def test_cli(
         else:
             assert not package_is_installed(prefix, 'pywin32')
         if sys.platform == 'darwin':
-            assert package_is_installed(prefix, 'mlx>=0.32')
+            if context.solver != 'rattler' or python_version >= 14:
+                assert package_is_installed(prefix, 'mlx>=0.32')
+            else:
+                assert not package_is_installed(prefix, 'mlx>=0.32')
         else:
             assert not package_is_installed(prefix, 'mlx>=0.32')
