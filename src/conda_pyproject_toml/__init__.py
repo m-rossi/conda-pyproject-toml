@@ -10,8 +10,8 @@ from conda.plugins.types import EnvironmentSpecBase
 from grayskull.base.track_packages import solve_pkg_name
 from grayskull.strategy.py_toml import get_all_toml_info
 from grayskull.strategy.pypi import PYPI_CONFIG
-from packaging.requirements import Requirement
 from packaging.markers import Marker
+from packaging.requirements import Requirement
 
 from .exceptions import RepodataWarning, SolverWarning
 
