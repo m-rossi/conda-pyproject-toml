@@ -36,6 +36,7 @@ requires-python = ">=3.12"
 dependencies = [
   "conda>=26.9.1",
   "grayskull>=3.2.0",
+  "packaging>=26.4",
 ]
 
 [project.optional-dependencies]
@@ -77,3 +78,6 @@ target-version = "py312"
 
 [tool.ruff.format]
 quote-style = "single"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "RUF", "UP"]
