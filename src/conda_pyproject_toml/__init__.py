@@ -48,8 +48,9 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
 
         Returns
         -------
-        str
-            The parsed marker as a string, or None if the marker does not apply.
+        list of str or bool
+            The parsed markers as a list of strings or booleans, where "False" indicates the
+            marker does not apply at all.
         """
         markers = requirement.marker._markers
         parsed_markers = []
@@ -68,14 +69,16 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                                 warnings.warn(
                                     'Environment marker regarding Python version for requirement '
                                     f'"{requirement}" found. These markers are not yet supported '
-                                    'in all solvers, so this requirement may be installed although not '
-                                    'required. See https://github.com/conda/conda/issues/16073 for '
-                                    'progress of this feature.',
+                                    'in all solvers, so this requirement may be installed '
+                                    'although not required. See https://github.com/conda/conda/is'
+                                    'sues/16073 for progress of this feature.',
                                     category=SolverWarning,
                                 )
                             parsed_markers.append(f'python{op.value}{rhs.value}')
                         case _:
-                            raise NotImplementedError(f'Unsupported environment marker: {lhs.value}')
+                            raise NotImplementedError(
+                                f'Unsupported environment marker: {lhs.value}'
+                            )
                 else:
                     raise NotImplementedError
             elif marker == 'or':
