@@ -35,7 +35,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             raise FileNotFoundError
         return Path(self.filename).name == 'pyproject.toml'
 
-    def parse_markers(self, requirement: Requirement, solver: str) -> list[str | bool]:
+    def parse_markers(self, requirement: Requirement, solver: str) -> str:
         """Parse environment markers and return the parsed marker as a string.
 
         Parameters
@@ -48,12 +48,12 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
 
         Returns
         -------
-        list of str or bool
-            The parsed markers as a list of strings or booleans, where "False" indicates the
-            marker does not apply at all.
+        str
+            The parsed markers as a string, where an empty string indicates the marker does not
+            apply at all.
         """
         markers = requirement.marker._markers
-        parsed_markers = []
+        python_versions = []
         for marker in markers:
             if isinstance(marker, list):
                 raise NotImplementedError('Nested list in marker not supported')
@@ -63,7 +63,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                     match lhs.value:
                         case 'os_name' | 'platform_system' | 'platform_machine' | 'sys_platform':
                             if not Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
-                                parsed_markers.append(False)
+                                return ''
                         case 'python_version':
                             if solver != 'rattler':
                                 warnings.warn(
@@ -74,7 +74,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                                     'sues/16073 for progress of this feature.',
                                     category=SolverWarning,
                                 )
-                            parsed_markers.append(f'python{op.value}{rhs.value}')
+                            python_versions.append(f'{op.value}{rhs.value}')
                         case _:
                             raise NotImplementedError(
                                 f'Unsupported environment marker: {lhs.value}'
@@ -85,7 +85,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                 raise NotImplementedError('Unsupported "or" in marker.')
             elif marker == 'and':
                 pass
-        return parsed_markers
+        return f'python{",".join(python_versions)}'
 
     def parse_requirement(self, requirement_string: str, solver: str) -> MatchSpec | None:
         """Parses a requirement string and returns a MatchSpec object if applicable.
@@ -109,10 +109,10 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             brackets.append(f"version='{requirement.specifier}'")
         if requirement.marker:
             markers = self.parse_markers(requirement, solver)
-            if False in markers:
+            if len(markers) == 0:
                 return None
-            if len(markers) > 0:
-                brackets.append(f'when=[{" ".join(markers)}]')
+            else:
+                brackets.append(f'when=[{markers}]')
         # detect extras like "setuptools-scm[toml]"
         if len(requirement.extras) > 0:
             extras = ','.join([e for e in requirement.extras])
