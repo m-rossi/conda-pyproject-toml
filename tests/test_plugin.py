@@ -13,7 +13,11 @@ pytestmark = [
     pytest.mark.usefixtures('parametrized_solver_fixture'),
 ]
 
-PYPROJECT_CONTENT = """
+
+@pytest.fixture
+def pyproject_file(tmp_path: Path) -> Path:
+    path = tmp_path / 'pyproject.toml'
+    path.write_text("""
 [project]
 name = "example-project"
 requires-python = ">=3.10"
@@ -30,13 +34,7 @@ dependencies = [
 test = [
   "pytest",
 ]
-"""
-
-
-@pytest.fixture
-def pyproject_file(tmp_path: Path) -> Path:
-    path = tmp_path / 'pyproject.toml'
-    path.write_text(PYPROJECT_CONTENT)
+""")
     return path
 
 
