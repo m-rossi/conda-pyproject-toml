@@ -13,7 +13,11 @@ pytestmark = [
     pytest.mark.usefixtures('parametrized_solver_fixture'),
 ]
 
-PYPROJECT_CONTENT = """
+
+@pytest.fixture
+def pyproject_file(tmp_path: Path) -> Path:
+    path = tmp_path / 'pyproject.toml'
+    path.write_text("""
 [project]
 name = "example-project"
 requires-python = ">=3.10"
@@ -22,7 +26,7 @@ dependencies = [
   "requests==2.31.0",
   "scipy ; python_version < '3.14'",
   "pywin32>=312; sys_platform == 'win32'",
-  "mlx>=0.32; sys_platform == 'darwin'",
+  "mlx>=0.32; sys_platform == 'darwin' and python_version >= '3.13' and python_version < '3.15'",
   "setuptools-scm[coverage]",
 ]
 
@@ -30,13 +34,7 @@ dependencies = [
 test = [
   "pytest",
 ]
-"""
-
-
-@pytest.fixture
-def pyproject_file(tmp_path: Path) -> Path:
-    path = tmp_path / 'pyproject.toml'
-    path.write_text(PYPROJECT_CONTENT)
+""")
     return path
 
 
@@ -100,9 +98,9 @@ def test_cli(
             with pytest.warns((RepodataWarning, SolverWarning)):
                 conda_cli(*conda_args)
         assert prefix.exists()
-        assert package_is_installed(prefix, 'python')
-        assert package_is_installed(prefix, 'numpy')
-        assert package_is_installed(prefix, 'requests')
+        assert package_is_installed(prefix, 'python>=3.10')
+        assert package_is_installed(prefix, 'numpy>=1.26')
+        assert package_is_installed(prefix, 'requests==2.31.0')
         assert package_is_installed(prefix, 'pytest')
         assert package_is_installed(prefix, 'setuptools-scm')
         # uncomment once V3 repodata support for extras is stable
@@ -116,6 +114,36 @@ def test_cli(
         else:
             assert not package_is_installed(prefix, 'pywin32')
         if sys.platform == 'darwin':
-            assert package_is_installed(prefix, 'mlx')
+            if context.solver != 'rattler' or (python_version >= 13 and python_version < 15):
+                assert package_is_installed(prefix, 'mlx>=0.32')
+            else:
+                assert not package_is_installed(prefix, 'mlx>=0.32')
         else:
-            assert not package_is_installed(prefix, 'mlx')
+            assert not package_is_installed(prefix, 'mlx>=0.32')
+
+
+@pytest.mark.parametrize(
+    argnames='dep',
+    argvalues=[
+        "mlx>=0.32; sys_platform != 'win32' or sys_platform != 'linux'",
+        "numpy; platform_python_implementation == 'CPython'",
+        "numpy; implementation_name == 'cpython'",
+    ],
+    ids=[
+        'or',
+        'platform_python_implementation',
+        'implementation_name',
+    ],
+)
+def test_notimplemented(tmp_path: Path, dep: str):
+    path = tmp_path / 'pyproject.toml'
+    path.write_text(f"""
+    [project]
+    name = "example-project"
+    dependencies = [
+      "{dep}",
+    ]
+    """)
+    with pytest.raises(NotImplementedError):
+        spec = PyProjectTomlSpec(str(path))
+        spec.env
