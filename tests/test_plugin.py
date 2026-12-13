@@ -120,3 +120,30 @@ def test_cli(
                 assert not package_is_installed(prefix, 'mlx>=0.32')
         else:
             assert not package_is_installed(prefix, 'mlx>=0.32')
+
+
+@pytest.mark.parametrize(
+    argnames='dep',
+    argvalues=[
+        "mlx>=0.32; sys_platform != 'win32' or sys_platform != 'linux'",
+        "numpy; platform_python_implementation == 'CPython'",
+        "numpy; implementation_name == 'cpython'",
+    ],
+    ids=[
+        'or',
+        'platform_python_implementation',
+        'implementation_name',
+    ],
+)
+def test_notimplemented(tmp_path: Path, dep: str):
+    path = tmp_path / 'pyproject.toml'
+    path.write_text(f"""
+    [project]
+    name = "example-project"
+    dependencies = [
+      "{dep}",
+    ]
+    """)
+    with pytest.raises(NotImplementedError):
+        spec = PyProjectTomlSpec(str(path))
+        spec.env

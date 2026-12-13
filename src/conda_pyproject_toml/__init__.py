@@ -61,10 +61,11 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                 lhs, op, rhs = marker
                 if isinstance(lhs, Variable):
                     match lhs.value:
-                        case 'os_name' | 'platform_system' | 'platform_machine' | 'sys_platform':
+                        case 'os_name' | 'platform_machine' | 'platform_release' | \
+                                'platform_system' | 'platform_version' | 'sys_platform':
                             if not Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
                                 return ''
-                        case 'python_version':
+                        case 'python_version' | 'python_full_version':
                             if solver != 'rattler':
                                 warnings.warn(
                                     'Environment marker regarding Python version for requirement '
