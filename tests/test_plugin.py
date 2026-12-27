@@ -90,6 +90,7 @@ def test_cli(
             '--prefix', prefix,
             '--file', str(pyproject_file),
             '--yes',
+            f'python=3.{python_version}'
         )
         if context.solver == 'rattler':
             with pytest.warns(RepodataWarning):
@@ -129,12 +130,14 @@ def test_cli(
         "numpy; platform_python_implementation == 'CPython'",
         "numpy; implementation_name == 'cpython'",
         "demo @ https://example.com/demo.whl",
+        "numpy===1.26",
     ],
     ids=[
         'or',
         'platform_python_implementation',
         'implementation_name',
         'direct_url',
+        'arbitrary_equality',
     ],
 )
 def test_notimplemented(tmp_path: Path, dep: str):
