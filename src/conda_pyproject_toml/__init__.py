@@ -128,6 +128,10 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             raise NotImplementedError(
                 f'Direct URL requirements are not supported: {requirement_string}'
             )
+        if any(specifier.operator == '===' for specifier in requirement.specifier):
+            raise NotImplementedError(
+                f'Arbitrary equality specifiers are not supported: {requirement_string}'
+            )
         brackets = []
         if str(requirement.specifier) != '':
             brackets.append(f"version='{requirement.specifier}'")
