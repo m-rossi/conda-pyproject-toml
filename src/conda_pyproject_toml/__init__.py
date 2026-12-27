@@ -16,7 +16,15 @@ from packaging.requirements import Requirement
 from .exceptions import RepodataWarning, SolverWarning
 
 extras_re = re.compile(r'\[.+\]')
-
+_INVERTED_COMPARISONS = {
+    '<': '>',
+    '<=': '>=',
+    '>': '<',
+    '>=': '<=',
+    '==': '==',
+    '!=': '!=',
+    '~=': '~=',
+}
 
 class PyProjectTomlSpec(EnvironmentSpecBase):
     def __init__(self, filename: str):
@@ -35,7 +43,7 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             raise FileNotFoundError
         return Path(self.filename).name == 'pyproject.toml'
 
-    def parse_markers(self, requirement: Requirement, solver: str) -> str:
+    def parse_markers(self, requirement: Requirement, solver: str) -> str | None:
         """Parse environment markers and return the parsed marker as a string.
 
         Parameters
@@ -48,9 +56,9 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
 
         Returns
         -------
-        str
-            The parsed markers as a string, where an empty string indicates the marker does not
-            apply at all.
+        str | None
+            The parsed Python constraints, an empty string if no Python constraint applies, or
+            None if the requirement's environment markers do not match.
         """
         markers = requirement.marker._markers
         python_versions = []
@@ -60,32 +68,43 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             elif isinstance(marker, tuple):
                 lhs, op, rhs = marker
                 if isinstance(lhs, Variable):
-                    match lhs.value:
-                        case 'os_name' | 'platform_machine' | 'platform_release' | \
-                                'platform_system' | 'platform_version' | 'sys_platform':
-                            if not Marker(f'{lhs.value} {op.value} "{rhs.value}"').evaluate():
-                                return ''
-                        case 'python_version' | 'python_full_version':
-                            if solver != 'rattler':
-                                warnings.warn(
-                                    'Environment marker regarding Python version for requirement '
-                                    f'"{requirement}" found. These markers are not yet supported '
-                                    'in all solvers, so this requirement may be installed '
-                                    'although not required. See https://github.com/conda/conda/is'
-                                    'sues/16073 for progress of this feature.',
-                                    category=SolverWarning,
-                                )
-                            python_versions.append(f'{op.value}{rhs.value}')
-                        case _:
-                            raise NotImplementedError(
-                                f'Unsupported environment marker: {lhs.value}'
-                            )
+                    variable = lhs.value
+                    comparison = op.value
+                    value = rhs.value
+                elif isinstance(rhs, Variable):
+                    variable = rhs.value
+                    comparison = _INVERTED_COMPARISONS[op.value]
+                    value = lhs.value
                 else:
-                    raise NotImplementedError
+                    raise NotImplementedError(f'Unsupported marker: {marker}')
+                match variable:
+                    case 'os_name' | 'platform_machine' | 'platform_release' | \
+                            'platform_system' | 'platform_version' | 'sys_platform':
+                        if not Marker(
+                            f'{variable} {comparison} "{value}"'
+                        ).evaluate():
+                            return None
+                    case 'python_version' | 'python_full_version':
+                        if solver != 'rattler':
+                            warnings.warn(
+                                'Environment marker regarding Python version for requirement '
+                                f'"{requirement}" found. These markers are not yet supported '
+                                'in all solvers, so this requirement may be installed '
+                                'although not required. See https://github.com/conda/conda/is'
+                                'sues/16073 for progress of this feature.',
+                                category=SolverWarning,
+                            )
+                        python_versions.append(f'{comparison}{value}')
+                    case _:
+                        raise NotImplementedError(
+                            f'Unsupported environment marker: {variable}'
+                        )
             elif marker == 'or':
                 raise NotImplementedError('Unsupported "or" in marker.')
             elif marker == 'and':
                 pass
+        if len(python_versions) == 0:
+            return ''
         return f'python{",".join(python_versions)}'
 
     def parse_requirement(self, requirement_string: str, solver: str) -> MatchSpec | None:
@@ -110,9 +129,9 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             brackets.append(f"version='{requirement.specifier}'")
         if requirement.marker:
             markers = self.parse_markers(requirement, solver)
-            if len(markers) == 0:
+            if markers is None:
                 return None
-            else:
+            if markers:
                 brackets.append(f'when=[{markers}]')
         # detect extras like "setuptools-scm[toml]"
         if len(requirement.extras) > 0:
