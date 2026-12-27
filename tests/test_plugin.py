@@ -128,11 +128,13 @@ def test_cli(
         "mlx>=0.32; sys_platform != 'win32' or sys_platform != 'linux'",
         "numpy; platform_python_implementation == 'CPython'",
         "numpy; implementation_name == 'cpython'",
+        "demo @ https://example.com/demo.whl",
     ],
     ids=[
         'or',
         'platform_python_implementation',
         'implementation_name',
+        'direct_url',
     ],
 )
 def test_notimplemented(tmp_path: Path, dep: str):

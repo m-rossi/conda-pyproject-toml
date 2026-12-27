@@ -124,6 +124,10 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             The parsed MatchSpec object, or None if the requirement is not applicable.
         """
         requirement = Requirement(requirement_string)
+        if requirement.url:
+            raise NotImplementedError(
+                f'Direct URL requirements are not supported: {requirement_string}'
+            )
         brackets = []
         if str(requirement.specifier) != '':
             brackets.append(f"version='{requirement.specifier}'")
