@@ -122,6 +122,29 @@ def test_cli(
         else:
             assert not package_is_installed(prefix, 'mlx>=0.32')
 
+def test_compatible(
+    tmp_path: Path,
+    conda_cli: CondaCLIFixture,
+    tmp_env: TmpEnvFixture,
+):
+    path = tmp_path / 'pyproject.toml'
+    path.write_text("""
+    [project]
+    name = "example-project"
+    dependencies = [
+        "numpy~=1.26",
+    ]
+    """)
+    with tmp_env() as prefix:
+        conda_args = (
+            'install',
+            '--prefix', prefix,
+            '--file', str(path),
+            '--yes',
+        )
+        conda_cli(*conda_args)
+        assert package_is_installed(prefix, 'numpy~=1.26')
+
 
 @pytest.mark.parametrize(
     argnames='dep',
