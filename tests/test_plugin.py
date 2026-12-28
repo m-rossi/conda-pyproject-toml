@@ -25,7 +25,7 @@ dependencies = [
   "numpy>=1.26",
   "requests==2.31.0",
   "scipy ; '3.14' > python_version",
-  "pywin32>=312; sys_platform == 'win32'",
+  "comtypes; sys_platform == 'win32'",
   "mlx>=0.32; sys_platform == 'darwin' and python_version >= '3.13' and python_version < '3.15'",
   "setuptools-scm[coverage]",
 ]
@@ -68,9 +68,9 @@ def test_env_includes_python_and_dependencies(pyproject_file: Path):
     # uncomment once V3 repodata support for extras is stable
     # assert 'pytest-cov' in names
     if sys.platform == 'win32':
-        assert 'pywin32' in names
+        assert 'comtypes' in names
     else:
-        assert 'pywin32' not in names
+        assert 'comtypes' not in names
     if sys.platform == 'darwin':
         assert 'mlx' in names
     else:
@@ -111,9 +111,9 @@ def test_cli(
         else:
             assert package_is_installed(prefix, 'scipy')
         if sys.platform == 'win32':
-            assert package_is_installed(prefix, 'pywin32')
+            assert package_is_installed(prefix, 'comtypes')
         else:
-            assert not package_is_installed(prefix, 'pywin32')
+            assert not package_is_installed(prefix, 'comtypes')
         if sys.platform == 'darwin':
             if context.solver != 'rattler' or (python_version >= 13 and python_version < 15):
                 assert package_is_installed(prefix, 'mlx>=0.32')
