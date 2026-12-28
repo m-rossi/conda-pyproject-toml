@@ -24,7 +24,7 @@ requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
   "requests==2.31.0",
-  "scipy ; python_version < '3.14'",
+  "scipy ; '3.14' > python_version",
   "pywin32>=312; sys_platform == 'win32'",
   "mlx>=0.32; sys_platform == 'darwin' and python_version >= '3.13' and python_version < '3.15'",
   "setuptools-scm[coverage]",
