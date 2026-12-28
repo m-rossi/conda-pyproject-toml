@@ -61,6 +61,8 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
             None if the requirement's environment markers do not match.
         """
         markers = requirement.marker._markers
+        if 'or' in markers:
+            raise NotImplementedError('Unsupported "or" in marker.')
         python_versions = []
         for marker in markers:
             if isinstance(marker, list):
@@ -99,8 +101,6 @@ class PyProjectTomlSpec(EnvironmentSpecBase):
                         raise NotImplementedError(
                             f'Unsupported environment marker: {variable}'
                         )
-            elif marker == 'or':
-                raise NotImplementedError('Unsupported "or" in marker.')
             elif marker == 'and':
                 pass
         if len(python_versions) == 0:
