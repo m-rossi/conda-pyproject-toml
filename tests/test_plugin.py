@@ -13,16 +13,20 @@ pytestmark = [
     pytest.mark.usefixtures('parametrized_solver_fixture'),
 ]
 
-PYPROJECT_CONTENT = """
+
+@pytest.fixture
+def pyproject_file(tmp_path: Path) -> Path:
+    path = tmp_path / 'pyproject.toml'
+    path.write_text("""
 [project]
 name = "example-project"
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
   "requests==2.31.0",
-  "scipy ; python_version < '3.14'",
-  "pywin32>=312; sys_platform == 'win32'",
-  "mlx>=0.32; sys_platform == 'darwin'",
+  "scipy ; '3.14' > python_version",
+  "comtypes; sys_platform == 'win32'",
+  "mlx>=0.32; sys_platform == 'darwin' and python_version >= '3.13' and python_version < '3.15'",
   "setuptools-scm[coverage]",
 ]
 
@@ -30,13 +34,7 @@ dependencies = [
 test = [
   "pytest",
 ]
-"""
-
-
-@pytest.fixture
-def pyproject_file(tmp_path: Path) -> Path:
-    path = tmp_path / 'pyproject.toml'
-    path.write_text(PYPROJECT_CONTENT)
+""")
     return path
 
 
@@ -70,9 +68,9 @@ def test_env_includes_python_and_dependencies(pyproject_file: Path):
     # uncomment once V3 repodata support for extras is stable
     # assert 'pytest-cov' in names
     if sys.platform == 'win32':
-        assert 'pywin32' in names
+        assert 'comtypes' in names
     else:
-        assert 'pywin32' not in names
+        assert 'comtypes' not in names
     if sys.platform == 'darwin':
         assert 'mlx' in names
     else:
@@ -92,6 +90,7 @@ def test_cli(
             '--prefix', prefix,
             '--file', str(pyproject_file),
             '--yes',
+            f'python=3.{python_version}'
         )
         if context.solver == 'rattler':
             with pytest.warns(RepodataWarning):
@@ -100,9 +99,9 @@ def test_cli(
             with pytest.warns((RepodataWarning, SolverWarning)):
                 conda_cli(*conda_args)
         assert prefix.exists()
-        assert package_is_installed(prefix, 'python')
-        assert package_is_installed(prefix, 'numpy')
-        assert package_is_installed(prefix, 'requests')
+        assert package_is_installed(prefix, 'python>=3.10')
+        assert package_is_installed(prefix, 'numpy>=1.26')
+        assert package_is_installed(prefix, 'requests==2.31.0')
         assert package_is_installed(prefix, 'pytest')
         assert package_is_installed(prefix, 'setuptools-scm')
         # uncomment once V3 repodata support for extras is stable
@@ -112,10 +111,67 @@ def test_cli(
         else:
             assert package_is_installed(prefix, 'scipy')
         if sys.platform == 'win32':
-            assert package_is_installed(prefix, 'pywin32')
+            assert package_is_installed(prefix, 'comtypes')
         else:
-            assert not package_is_installed(prefix, 'pywin32')
+            assert not package_is_installed(prefix, 'comtypes')
         if sys.platform == 'darwin':
-            assert package_is_installed(prefix, 'mlx')
+            if context.solver != 'rattler' or (python_version >= 13 and python_version < 15):
+                assert package_is_installed(prefix, 'mlx>=0.32')
+            else:
+                assert not package_is_installed(prefix, 'mlx>=0.32')
         else:
-            assert not package_is_installed(prefix, 'mlx')
+            assert not package_is_installed(prefix, 'mlx>=0.32')
+
+def test_compatible(
+    tmp_path: Path,
+    conda_cli: CondaCLIFixture,
+    tmp_env: TmpEnvFixture,
+):
+    path = tmp_path / 'pyproject.toml'
+    path.write_text("""
+    [project]
+    name = "example-project"
+    dependencies = [
+        "numpy~=1.26",
+    ]
+    """)
+    with tmp_env() as prefix:
+        conda_args = (
+            'install',
+            '--prefix', prefix,
+            '--file', str(path),
+            '--yes',
+        )
+        conda_cli(*conda_args)
+        assert package_is_installed(prefix, 'numpy~=1.26')
+
+
+@pytest.mark.parametrize(
+    argnames='dep',
+    argvalues=[
+        "mlx>=0.32; sys_platform != 'win32' or sys_platform != 'linux'",
+        "numpy; platform_python_implementation == 'CPython'",
+        "numpy; implementation_name == 'cpython'",
+        "demo @ https://example.com/demo.whl",
+        "numpy===1.26",
+    ],
+    ids=[
+        'or',
+        'platform_python_implementation',
+        'implementation_name',
+        'direct_url',
+        'arbitrary_equality',
+    ],
+)
+def test_notimplemented(tmp_path: Path, dep: str):
+    path = tmp_path / 'pyproject.toml'
+    path.write_text(f"""
+    [project]
+    name = "example-project"
+    dependencies = [
+      "{dep}",
+    ]
+    """)
+    with pytest.raises(NotImplementedError):
+        spec = PyProjectTomlSpec(str(path))
+        spec.env

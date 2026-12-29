@@ -15,7 +15,7 @@ jobs:
   pytest:
     name: pytest
     needs: [ruff-check]
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash -el {0}
